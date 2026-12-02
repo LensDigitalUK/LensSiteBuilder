@@ -4,7 +4,7 @@ Tags: site-builder, csv, pages, website-setup
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 0.1.5
+Stable tag: 0.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ Use relative paths, not full website URLs.
 Pages are created as drafts. Existing pages are not overwritten. Nested paths create parent pages where required. Parent page titles are generated from their URL slugs.
 
 == Changelog ==
+
+= 0.1.6 =
+* Fix a PHP syntax error that prevented plugin activation.
 
 = 0.1.5 =
 * Add required website name field and display build results as a bulleted list.
