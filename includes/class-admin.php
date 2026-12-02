@@ -36,6 +36,7 @@ class Lens_Site_Builder_Admin {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
 		add_action( 'admin_post_lens_site_builder_import', array( $this, 'handle_import' ) );
 		add_action( 'admin_post_lens_site_builder_initial_cleanup', array( $this, 'handle_initial_cleanup' ) );
+		add_action( 'admin_post_lens_site_builder_create_homepage', array( $this, 'handle_create_homepage' ) );
 	}
 
 	/**
@@ -70,6 +71,11 @@ class Lens_Site_Builder_Admin {
 			delete_transient( 'lens_site_builder_build_' . get_current_user_id() );
 		}
 
+		$homepage_summary = get_transient( 'lens_site_builder_homepage_' . get_current_user_id() );
+		if ( $homepage_summary ) {
+			delete_transient( 'lens_site_builder_homepage_' . get_current_user_id() );
+		}
+
 		$summary = get_transient( 'lens_site_builder_import_' . get_current_user_id() );
 		if ( $summary ) {
 			delete_transient( 'lens_site_builder_import_' . get_current_user_id() );
@@ -97,6 +103,26 @@ class Lens_Site_Builder_Admin {
 			<?php if ( is_array( $build_summary ) ) : ?>
 				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Initial cleanup results', 'lens-site-builder' ); ?></strong></p>
 					<ul><?php foreach ( $build_summary as $message ) : ?><li><?php echo esc_html( $message ); ?></li><?php endforeach; ?></ul>
+				</div>
+			<?php endif; ?>
+
+
+			<h3><?php esc_html_e( 'Create homepage', 'lens-site-builder' ); ?></h3>
+			<ul>
+				<li><?php esc_html_e( 'Create a Home page if one does not already exist.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Publish the page and set it as the static homepage.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Keep any existing page content unchanged.', 'lens-site-builder' ); ?></li>
+			</ul>
+			<p><?php esc_html_e( 'If a page with the Home URL already exists, it will be reused rather than duplicated. A draft Home page will be published so it can appear as the homepage.', 'lens-site-builder' ); ?></p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="lens_site_builder_create_homepage" />
+				<?php wp_nonce_field( 'lens_site_builder_create_homepage', 'lens_site_builder_homepage_nonce' ); ?>
+				<?php submit_button( __( 'Create and set homepage', 'lens-site-builder' ), 'primary', 'submit', false ); ?>
+			</form>
+
+			<?php if ( is_array( $homepage_summary ) ) : ?>
+				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Homepage results', 'lens-site-builder' ); ?></strong></p>
+					<ul><?php foreach ( $homepage_summary as $message ) : ?><li><?php echo esc_html( $message ); ?></li><?php endforeach; ?></ul>
 				</div>
 			<?php endif; ?>
 
@@ -202,6 +228,85 @@ class Lens_Site_Builder_Admin {
 		}
 
 		set_transient( 'lens_site_builder_build_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+
+	/**
+	 * Create or reuse the Home page and assign it as the static homepage.
+	 *
+	 * @return void
+	 */
+	public function handle_create_homepage() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'lens-site-builder' ) );
+		}
+
+		check_admin_referer( 'lens_site_builder_create_homepage', 'lens_site_builder_homepage_nonce' );
+
+		$results = array();
+		$home_page = get_page_by_path( 'home', OBJECT, 'page' );
+
+		if ( $home_page ) {
+			$page_id = (int) $home_page->ID;
+			$results[] = sprintf(
+				/* translators: %d: existing page ID. */
+				__( 'An existing page using the Home URL was found (page ID %d); it has been reused and its content was left unchanged.', 'lens-site-builder' ),
+				$page_id
+			);
+
+			if ( 'publish' !== $home_page->post_status ) {
+				$updated = wp_update_post(
+					array(
+						'ID'          => $page_id,
+						'post_status' => 'publish',
+					),
+					true
+				);
+
+				if ( is_wp_error( $updated ) ) {
+					$results[] = sprintf(
+						/* translators: %s: error message. */
+						__( 'Could not publish the existing Home page: %s', 'lens-site-builder' ),
+						$updated->get_error_message()
+					);
+					set_transient( 'lens_site_builder_homepage_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+					wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+					exit;
+				}
+				$results[] = __( 'The existing Home page was published.', 'lens-site-builder' );
+			}
+		} else {
+			$page_id = wp_insert_post(
+				array(
+					'post_type'    => 'page',
+					'post_title'   => 'Home',
+					'post_name'    => 'home',
+					'post_content' => '',
+					'post_status'  => 'publish',
+				),
+				true
+			);
+
+			if ( is_wp_error( $page_id ) ) {
+				$results[] = sprintf(
+					/* translators: %s: error message. */
+					__( 'Could not create the Home page: %s', 'lens-site-builder' ),
+					$page_id->get_error_message()
+				);
+				set_transient( 'lens_site_builder_homepage_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+				wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+				exit;
+			}
+			$results[] = __( 'A new, published Home page was created.', 'lens-site-builder' );
+		}
+
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+		$results[] = __( 'The Home page is now set as the static homepage. The posts page setting was not changed.', 'lens-site-builder' );
+
+		set_transient( 'lens_site_builder_homepage_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
 		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
 		exit;
 	}
