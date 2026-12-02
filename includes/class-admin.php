@@ -357,11 +357,10 @@ class Lens_Site_Builder_Admin {
 	}
 
 	/**
-	 * Add Lens Digital and the current website name to a newly installed child theme.
-	 *
-	 * Existing child themes are never modified.
+	 * Set the website name and Lens Digital author details in a Hello Elementor child theme.
 	 *
 	 * @param string $stylesheet Child theme stylesheet directory.
+	 * @param string $site_name Website name supplied in the Build form.
 	 * @return bool Whether the theme stylesheet was updated.
 	 */
 	private function customize_hello_child_theme( $stylesheet, $site_name ) {
