@@ -35,8 +35,7 @@ class Lens_Site_Builder_Admin {
 	public function init() {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
 		add_action( 'admin_post_lens_site_builder_import', array( $this, 'handle_import' ) );
-		add_action( 'admin_post_lens_site_builder_initial_cleanup', array( $this, 'handle_initial_cleanup' ) );
-		add_action( 'admin_post_lens_site_builder_create_homepage', array( $this, 'handle_create_homepage' ) );
+		add_action( 'admin_post_lens_site_builder_run_setup', array( $this, 'handle_run_setup' ) );
 	}
 
 	/**
@@ -71,11 +70,6 @@ class Lens_Site_Builder_Admin {
 			delete_transient( 'lens_site_builder_build_' . get_current_user_id() );
 		}
 
-		$homepage_summary = get_transient( 'lens_site_builder_homepage_' . get_current_user_id() );
-		if ( $homepage_summary ) {
-			delete_transient( 'lens_site_builder_homepage_' . get_current_user_id() );
-		}
-
 		$summary = get_transient( 'lens_site_builder_import_' . get_current_user_id() );
 		if ( $summary ) {
 			delete_transient( 'lens_site_builder_import_' . get_current_user_id() );
@@ -88,41 +82,24 @@ class Lens_Site_Builder_Admin {
 			<h2><?php esc_html_e( 'Build', 'lens-site-builder' ); ?></h2>
 			<p><?php esc_html_e( 'Work through the setup steps below on a fresh WordPress installation. The first step disables comments and removes the standard default content only.', 'lens-site-builder' ); ?></p>
 
-			<h3><?php esc_html_e( 'Initial cleanup', 'lens-site-builder' ); ?></h3>
+			<p><?php esc_html_e( 'Run the standard setup tasks on a fresh WordPress installation. This includes initial cleanup, creating the homepage, installing and activating the Hello Elementor child theme, and removing other themes apart from Twenty Twenty-Five.', 'lens-site-builder' ); ?></p>
 			<ul>
-				<li><?php esc_html_e( 'Turn off commenting and pingbacks.', 'lens-site-builder' ); ?></li>
-				<li><?php esc_html_e( 'Delete the default Hello World post, if it exists.', 'lens-site-builder' ); ?></li>
-				<li><?php esc_html_e( 'Delete the default Sample Page, if it exists.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Turn off comments, pingbacks and trackbacks for new content.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Remove the standard Hello World post and Sample Page, if present.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Create or reuse the Home page and set it as the static homepage.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Install the Hello Elementor theme and the Hello Elementor child theme from the Elementor GitHub repository.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Activate the child theme and remove other installed themes, keeping Twenty Twenty-Five, Hello Elementor and the child theme.', 'lens-site-builder' ); ?></li>
 			</ul>
+			<p><?php esc_html_e( 'Existing Home page content is preserved. The setup can be run again safely; already installed themes and existing pages are reused.', 'lens-site-builder' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="lens_site_builder_initial_cleanup" />
-				<?php wp_nonce_field( 'lens_site_builder_initial_cleanup', 'lens_site_builder_cleanup_nonce' ); ?>
-				<?php submit_button( __( 'Run initial cleanup', 'lens-site-builder' ), 'primary', 'submit', false ); ?>
+				<input type="hidden" name="action" value="lens_site_builder_run_setup" />
+				<?php wp_nonce_field( 'lens_site_builder_run_setup', 'lens_site_builder_setup_nonce' ); ?>
+				<?php submit_button( __( 'Run website setup', 'lens-site-builder' ), 'primary', 'submit', false ); ?>
 			</form>
 
 			<?php if ( is_array( $build_summary ) ) : ?>
-				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Initial cleanup results', 'lens-site-builder' ); ?></strong></p>
+				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Website setup results', 'lens-site-builder' ); ?></strong></p>
 					<ul><?php foreach ( $build_summary as $message ) : ?><li><?php echo esc_html( $message ); ?></li><?php endforeach; ?></ul>
-				</div>
-			<?php endif; ?>
-
-
-			<h3><?php esc_html_e( 'Create homepage', 'lens-site-builder' ); ?></h3>
-			<ul>
-				<li><?php esc_html_e( 'Create a Home page if one does not already exist.', 'lens-site-builder' ); ?></li>
-				<li><?php esc_html_e( 'Publish the page and set it as the static homepage.', 'lens-site-builder' ); ?></li>
-				<li><?php esc_html_e( 'Keep any existing page content unchanged.', 'lens-site-builder' ); ?></li>
-			</ul>
-			<p><?php esc_html_e( 'If a page with the Home URL already exists, it will be reused rather than duplicated. A draft Home page will be published so it can appear as the homepage.', 'lens-site-builder' ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="lens_site_builder_create_homepage" />
-				<?php wp_nonce_field( 'lens_site_builder_create_homepage', 'lens_site_builder_homepage_nonce' ); ?>
-				<?php submit_button( __( 'Create and set homepage', 'lens-site-builder' ), 'primary', 'submit', false ); ?>
-			</form>
-
-			<?php if ( is_array( $homepage_summary ) ) : ?>
-				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Homepage results', 'lens-site-builder' ); ?></strong></p>
-					<ul><?php foreach ( $homepage_summary as $message ) : ?><li><?php echo esc_html( $message ); ?></li><?php endforeach; ?></ul>
 				</div>
 			<?php endif; ?>
 
@@ -165,6 +142,170 @@ class Lens_Site_Builder_Admin {
 		<?php
 	}
 
+
+	/**
+	 * Run the standard website setup tasks from one button.
+	 *
+	 * @return void
+	 */
+	public function handle_run_setup() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'lens-site-builder' ) );
+		}
+
+		check_admin_referer( 'lens_site_builder_run_setup', 'lens_site_builder_setup_nonce' );
+
+		$results = array();
+
+		// Disable comments and pingbacks for new content.
+		update_option( 'default_comment_status', 'closed' );
+		update_option( 'default_ping_status', 'closed' );
+		update_option( 'default_pingback_flag', 0 );
+		$results[] = __( 'Comments, pingbacks and trackbacks disabled for new content.', 'lens-site-builder' );
+
+		// Remove only the standard WordPress starter items, after checking exact titles.
+		$defaults = array(
+			'post' => array( 'slug' => 'hello-world', 'title' => 'Hello world!', 'label' => __( 'Hello World post', 'lens-site-builder' ) ),
+			'page' => array( 'slug' => 'sample-page', 'title' => 'Sample Page', 'label' => __( 'Sample Page', 'lens-site-builder' ) ),
+		);
+		foreach ( $defaults as $post_type => $default ) {
+			$item = get_page_by_path( $default['slug'], OBJECT, $post_type );
+			if ( ! $item || $default['title'] !== $item->post_title ) {
+				$results[] = sprintf( __( '%s not found; nothing was deleted.', 'lens-site-builder' ), $default['label'] );
+				continue;
+			}
+			if ( wp_delete_post( $item->ID, true ) ) {
+				$results[] = sprintf( __( '%s deleted.', 'lens-site-builder' ), $default['label'] );
+			} else {
+				$results[] = sprintf( __( 'Could not delete %s.', 'lens-site-builder' ), $default['label'] );
+			}
+		}
+
+		// Create or reuse the Home page without replacing its content.
+		$home_page = get_page_by_path( 'home', OBJECT, 'page' );
+		if ( $home_page ) {
+			$page_id = (int) $home_page->ID;
+			$results[] = __( 'Existing Home page found and reused; its content was left unchanged.', 'lens-site-builder' );
+			if ( 'publish' !== $home_page->post_status ) {
+				$published = wp_update_post( array( 'ID' => $page_id, 'post_status' => 'publish' ), true );
+				if ( is_wp_error( $published ) ) {
+					$results[] = sprintf( __( 'Could not publish the Home page: %s', 'lens-site-builder' ), $published->get_error_message() );
+					$page_id = 0;
+				} else {
+					$results[] = __( 'Existing Home page published.', 'lens-site-builder' );
+				}
+			}
+		} else {
+			$page_id = wp_insert_post(
+				array(
+					'post_type'    => 'page',
+					'post_title'   => 'Home',
+					'post_name'    => 'home',
+					'post_content' => '',
+					'post_status'  => 'publish',
+				),
+				true
+			);
+			if ( is_wp_error( $page_id ) ) {
+				$results[] = sprintf( __( 'Could not create the Home page: %s', 'lens-site-builder' ), $page_id->get_error_message() );
+				$page_id = 0;
+			} else {
+				$results[] = __( 'New, published Home page created.', 'lens-site-builder' );
+			}
+		}
+		if ( $page_id ) {
+			update_option( 'show_on_front', 'page' );
+			update_option( 'page_on_front', $page_id );
+			$results[] = __( 'Home page set as the static homepage. The posts page setting was not changed.', 'lens-site-builder' );
+		}
+
+		// Install Hello Elementor and the official Elementor child theme.
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/theme.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+		$hello_theme = wp_get_theme( 'hello-elementor' );
+		if ( $hello_theme->exists() ) {
+			$results[] = __( 'Hello Elementor theme is already installed.', 'lens-site-builder' );
+		} else {
+			$hello_upgrader = new Theme_Upgrader( new Automatic_Upgrader_Skin() );
+			$installed = $hello_upgrader->install( 'https://downloads.wordpress.org/theme/hello-elementor.latest-stable.zip' );
+			if ( is_wp_error( $installed ) ) {
+				$results[] = sprintf( __( 'Could not install Hello Elementor: %s', 'lens-site-builder' ), $installed->get_error_message() );
+			} elseif ( ! $installed ) {
+				$results[] = __( 'Could not install Hello Elementor. Check the server connection and filesystem permissions.', 'lens-site-builder' );
+			} else {
+				$results[] = __( 'Hello Elementor theme installed.', 'lens-site-builder' );
+			}
+		}
+
+		$child_stylesheet = $this->find_hello_child_theme();
+		if ( $child_stylesheet ) {
+			$results[] = __( 'Hello Elementor child theme is already installed.', 'lens-site-builder' );
+		} elseif ( wp_get_theme( 'hello-elementor' )->exists() ) {
+			$child_upgrader = new Theme_Upgrader( new Automatic_Upgrader_Skin() );
+			$child_installed = $child_upgrader->install( 'https://github.com/elementor/hello-theme-child/archive/refs/heads/master.zip' );
+			if ( is_wp_error( $child_installed ) ) {
+				$results[] = sprintf( __( 'Could not install the Hello Elementor child theme: %s', 'lens-site-builder' ), $child_installed->get_error_message() );
+			} elseif ( ! $child_installed ) {
+				$results[] = __( 'Could not install the Hello Elementor child theme. Check the server connection and filesystem permissions.', 'lens-site-builder' );
+			} else {
+				$child_stylesheet = $this->find_hello_child_theme();
+				$results[] = $child_stylesheet ? __( 'Hello Elementor child theme installed.', 'lens-site-builder' ) : __( 'The child theme package installed, but WordPress could not identify the theme folder.', 'lens-site-builder' );
+			}
+		} else {
+			$results[] = __( 'Child theme installation skipped because the Hello Elementor parent theme is not available.', 'lens-site-builder' );
+		}
+
+		// Only activate the child theme and remove other themes once both themes are available.
+		if ( $child_stylesheet && wp_get_theme( 'hello-elementor' )->exists() ) {
+			switch_theme( $child_stylesheet );
+			$active_theme = wp_get_theme();
+			if ( $child_stylesheet === $active_theme->get_stylesheet() ) {
+				$results[] = __( 'Hello Elementor child theme activated.', 'lens-site-builder' );
+
+				require_once ABSPATH . 'wp-admin/includes/theme.php';
+				$keep_themes = array( 'twentytwentyfive', 'hello-elementor', $child_stylesheet );
+				$themes = wp_get_themes();
+				foreach ( $themes as $stylesheet => $theme ) {
+					if ( in_array( $stylesheet, $keep_themes, true ) ) {
+						continue;
+					}
+					$deleted = delete_theme( $stylesheet );
+					if ( is_wp_error( $deleted ) ) {
+						$results[] = sprintf( __( 'Could not delete theme %1$s: %2$s', 'lens-site-builder' ), $theme->get( 'Name' ), $deleted->get_error_message() );
+					} elseif ( $deleted ) {
+						$results[] = sprintf( __( 'Removed theme: %s.', 'lens-site-builder' ), $theme->get( 'Name' ) );
+					} else {
+						$results[] = sprintf( __( 'Could not remove theme: %s.', 'lens-site-builder' ), $theme->get( 'Name' ) );
+					}
+				}
+			} else {
+				$results[] = __( 'The child theme could not be activated, so no other themes were deleted.', 'lens-site-builder' );
+			}
+		} else {
+			$results[] = __( 'The child theme is not ready to activate, so no other themes were deleted.', 'lens-site-builder' );
+		}
+
+		set_transient( 'lens_site_builder_build_' . get_current_user_id(), $results, 5 * MINUTE_IN_SECONDS );
+		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+	/**
+	 * Find the installed Hello Elementor child theme.
+	 *
+	 * @return string|false Stylesheet directory name, or false.
+	 */
+	private function find_hello_child_theme() {
+		$themes = wp_get_themes();
+		foreach ( $themes as $stylesheet => $theme ) {
+			if ( 'hello-elementor' === $theme->get( 'Template' ) && 'Hello Elementor Child' === $theme->get( 'Name' ) ) {
+				return $stylesheet;
+			}
+		}
+		return false;
+	}
 
 	/**
 	 * Disable comments and remove only the standard WordPress starter content.
