@@ -366,8 +366,15 @@ class Lens_Site_Builder_Admin {
 
 		foreach ( $headers as $header => $value ) {
 			$pattern = '/^(\s*\*\s*' . preg_quote( $header, '/' ) . ':).*$/mi';
-			$replace = '$1 ' . addcslashes( $value, '\\
-			$updated = preg_replace( $pattern, $replace, $contents, 1, $count );
+			$updated = preg_replace_callback(
+				$pattern,
+				static function ( $matches ) use ( $value ) {
+					return $matches[1] . ' ' . $value;
+				},
+				$contents,
+				1,
+				$count
+			);
 
 			if ( 1 !== $count ) {
 				return false;
