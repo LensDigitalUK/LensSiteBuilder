@@ -94,12 +94,22 @@ class Lens_Site_Builder_Admin {
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="lens_site_builder_run_setup" />
 				<?php wp_nonce_field( 'lens_site_builder_run_setup', 'lens_site_builder_setup_nonce' ); ?>
+				<p>
+					<label for="lens-site-builder-site-name"><strong><?php esc_html_e( 'Website name', 'lens-site-builder' ); ?></strong></label><br />
+					<input type="text" id="lens-site-builder-site-name" name="lens_site_builder_site_name" class="regular-text" value="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>" required />
+					<span class="description"><?php esc_html_e( 'Used as the WordPress site title and the Hello Elementor child theme name.', 'lens-site-builder' ); ?></span>
+				</p>
 				<?php submit_button( __( 'Run website setup', 'lens-site-builder' ), 'primary', 'submit', false ); ?>
 			</form>
 
 			<?php if ( is_array( $build_summary ) ) : ?>
-				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Website setup results', 'lens-site-builder' ); ?></strong></p>
-					<ul><?php foreach ( $build_summary as $message ) : ?><li><?php echo esc_html( $message ); ?></li><?php endforeach; ?></ul>
+				<div class="notice notice-info inline">
+					<p><strong><?php esc_html_e( 'Website setup results', 'lens-site-builder' ); ?></strong></p>
+					<ul class="ul-disc">
+						<?php foreach ( $build_summary as $message ) : ?>
+							<li><?php echo esc_html( $message ); ?></li>
+						<?php endforeach; ?>
+					</ul>
 				</div>
 			<?php endif; ?>
 
@@ -155,7 +165,20 @@ class Lens_Site_Builder_Admin {
 
 		check_admin_referer( 'lens_site_builder_run_setup', 'lens_site_builder_setup_nonce' );
 
+		$site_name = isset( $_POST['lens_site_builder_site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['lens_site_builder_site_name'] ) ) : '';
+		if ( '' === $site_name ) {
+			set_transient(
+				'lens_site_builder_build_' . get_current_user_id(),
+				array( __( 'Please enter a website name before running the setup.', 'lens-site-builder' ) ),
+				5 * MINUTE_IN_SECONDS
+			);
+			wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		update_option( 'blogname', $site_name );
 		$results = array();
+		$results[] = sprintf( __( 'WordPress site title set to: %s.', 'lens-site-builder' ), $site_name );
 
 		// Disable comments and pingbacks for new content.
 		update_option( 'default_comment_status', 'closed' );
@@ -253,17 +276,21 @@ class Lens_Site_Builder_Admin {
 				$child_stylesheet = $this->find_hello_child_theme();
 				if ( $child_stylesheet ) {
 					$results[] = __( 'Hello Elementor child theme installed.', 'lens-site-builder' );
-					if ( $this->customize_hello_child_theme( $child_stylesheet ) ) {
-						$results[] = __( 'Child theme details customised for this website; author set to Lens Digital.', 'lens-site-builder' );
-					} else {
-						$results[] = __( 'Child theme installed, but its details could not be customised. The original theme files were left in place.', 'lens-site-builder' );
-					}
 				} else {
 					$results[] = __( 'The child theme package installed, but WordPress could not identify the theme folder.', 'lens-site-builder' );
 				}
 			}
 		} else {
 			$results[] = __( 'Child theme installation skipped because the Hello Elementor parent theme is not available.', 'lens-site-builder' );
+		}
+
+		// Apply the entered website name and Lens Digital author details to the child theme.
+		if ( $child_stylesheet ) {
+			if ( $this->customize_hello_child_theme( $child_stylesheet, $site_name ) ) {
+				$results[] = __( 'Child theme details updated; author set to Lens Digital.', 'lens-site-builder' );
+			} else {
+				$results[] = __( 'Child theme details could not be updated. The existing theme files were left in place.', 'lens-site-builder' );
+			}
 		}
 
 		// Only activate the child theme and remove other themes once both themes are available.
@@ -337,7 +364,7 @@ class Lens_Site_Builder_Admin {
 	 * @param string $stylesheet Child theme stylesheet directory.
 	 * @return bool Whether the theme stylesheet was updated.
 	 */
-	private function customize_hello_child_theme( $stylesheet ) {
+	private function customize_hello_child_theme( $stylesheet, $site_name ) {
 		global $wp_filesystem;
 
 		require_once ABSPATH . 'wp-admin/includes/file.php';
@@ -350,11 +377,6 @@ class Lens_Site_Builder_Admin {
 
 		if ( false === $contents || '' === $contents ) {
 			return false;
-		}
-
-		$site_name = sanitize_text_field( get_bloginfo( 'name' ) );
-		if ( '' === $site_name ) {
-			$site_name = __( 'Client Website', 'lens-site-builder' );
 		}
 
 		$headers = array(
