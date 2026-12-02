@@ -251,7 +251,16 @@ class Lens_Site_Builder_Admin {
 				$results[] = __( 'Could not install the Hello Elementor child theme. Check the server connection and filesystem permissions.', 'lens-site-builder' );
 			} else {
 				$child_stylesheet = $this->find_hello_child_theme();
-				$results[] = $child_stylesheet ? __( 'Hello Elementor child theme installed.', 'lens-site-builder' ) : __( 'The child theme package installed, but WordPress could not identify the theme folder.', 'lens-site-builder' );
+				if ( $child_stylesheet ) {
+					$results[] = __( 'Hello Elementor child theme installed.', 'lens-site-builder' );
+					if ( $this->customize_hello_child_theme( $child_stylesheet ) ) {
+						$results[] = __( 'Child theme details customised for this website; author set to Lens Digital.', 'lens-site-builder' );
+					} else {
+						$results[] = __( 'Child theme installed, but its details could not be customised. The original theme files were left in place.', 'lens-site-builder' );
+					}
+				} else {
+					$results[] = __( 'The child theme package installed, but WordPress could not identify the theme folder.', 'lens-site-builder' );
+				}
 			}
 		} else {
 			$results[] = __( 'Child theme installation skipped because the Hello Elementor parent theme is not available.', 'lens-site-builder' );
@@ -268,7 +277,8 @@ class Lens_Site_Builder_Admin {
 				$keep_themes = array( 'twentytwentyfive', 'hello-elementor', $child_stylesheet );
 				$themes = wp_get_themes();
 				foreach ( $themes as $stylesheet => $theme ) {
-					if ( in_array( $stylesheet, $keep_themes, true ) ) {
+					// Never delete any Hello Elementor child theme; it may contain client-specific work.
+					if ( in_array( $stylesheet, $keep_themes, true ) || 'hello-elementor' === $theme->get( 'Template' ) ) {
 						continue;
 					}
 					$deleted = delete_theme( $stylesheet );
@@ -293,18 +303,84 @@ class Lens_Site_Builder_Admin {
 	}
 
 	/**
-	 * Find the installed Hello Elementor child theme.
+	 * Find an installed Hello Elementor child theme.
+	 *
+	 * Prefer the currently active child theme, then use the first installed child.
+	 * The theme name is deliberately not used as an identifier because client
+	 * child themes are often renamed.
 	 *
 	 * @return string|false Stylesheet directory name, or false.
 	 */
 	private function find_hello_child_theme() {
+		$active_stylesheet = get_stylesheet();
+		$active_theme      = wp_get_theme( $active_stylesheet );
+
+		if ( 'hello-elementor' === $active_theme->get( 'Template' ) ) {
+			return $active_stylesheet;
+		}
+
 		$themes = wp_get_themes();
 		foreach ( $themes as $stylesheet => $theme ) {
-			if ( 'hello-elementor' === $theme->get( 'Template' ) && 'Hello Elementor Child' === $theme->get( 'Name' ) ) {
+			if ( 'hello-elementor' === $theme->get( 'Template' ) ) {
 				return $stylesheet;
 			}
 		}
+
 		return false;
+	}
+
+	/**
+	 * Add Lens Digital and the current website name to a newly installed child theme.
+	 *
+	 * Existing child themes are never modified.
+	 *
+	 * @param string $stylesheet Child theme stylesheet directory.
+	 * @return bool Whether the theme stylesheet was updated.
+	 */
+	private function customize_hello_child_theme( $stylesheet ) {
+		global $wp_filesystem;
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		if ( ! WP_Filesystem() || ! $wp_filesystem ) {
+			return false;
+		}
+
+		$style_file = trailingslashit( get_theme_root() ) . $stylesheet . '/style.css';
+		$contents   = $wp_filesystem->get_contents( $style_file );
+
+		if ( false === $contents || '' === $contents ) {
+			return false;
+		}
+
+		$site_name = wp_strip_all_tags( get_bloginfo( 'name' ) );
+		if ( '' === $site_name ) {
+			$site_name = __( 'Client Website', 'lens-site-builder' );
+		}
+
+		$headers = array(
+			'Theme Name'  => $site_name,
+			'Description' => sprintf( 'Custom Hello Elementor child theme for %s.', $site_name ),
+			'Author'      => 'Lens Digital',
+			'Author URI'  => 'https://wearelens.co.uk',
+		);
+
+		foreach ( $headers as $header => $value ) {
+			$pattern = '/^(\s*\*\s*' . preg_quote( $header, '/' ) . ':).*$/mi';
+			$replace = '$1 ' . $value;
+			$updated = preg_replace( $pattern, $replace, $contents, 1, $count );
+
+			if ( 1 !== $count ) {
+				return false;
+			}
+			$contents = $updated;
+		}
+
+		if ( ! $wp_filesystem->put_contents( $style_file, $contents, FS_CHMOD_FILE ) ) {
+			return false;
+		}
+
+		wp_clean_themes_cache( true );
+		return true;
 	}
 
 	/**
