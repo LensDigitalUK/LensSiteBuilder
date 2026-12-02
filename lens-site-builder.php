@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lens Site Builder
  * Description: Build and populate WordPress websites with practical site setup tools.
- * Version: 0.1.2
+ * Version: 0.1.3
  * Author: Lens Digital
  * Author URI: https://wearelens.co.uk/
  * License: GPL-2.0-or-later
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LENS_SITE_BUILDER_VERSION', '0.1.2' );
+define( 'LENS_SITE_BUILDER_VERSION', '0.1.3' );
 define( 'LENS_SITE_BUILDER_PATH', plugin_dir_path( __FILE__ ) );
 
 require_once LENS_SITE_BUILDER_PATH . 'includes/class-csv-import.php';
