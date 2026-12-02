@@ -352,7 +352,7 @@ class Lens_Site_Builder_Admin {
 			return false;
 		}
 
-		$site_name = wp_strip_all_tags( get_bloginfo( 'name' ) );
+		$site_name = sanitize_text_field( get_bloginfo( 'name' ) );
 		if ( '' === $site_name ) {
 			$site_name = __( 'Client Website', 'lens-site-builder' );
 		}
@@ -366,7 +366,207 @@ class Lens_Site_Builder_Admin {
 
 		foreach ( $headers as $header => $value ) {
 			$pattern = '/^(\s*\*\s*' . preg_quote( $header, '/' ) . ':).*$/mi';
-			$replace = '$1 ' . $value;
+			$replace = '$1 ' . addcslashes( $value, '\\
+			$updated = preg_replace( $pattern, $replace, $contents, 1, $count );
+
+			if ( 1 !== $count ) {
+				return false;
+			}
+			$contents = $updated;
+		}
+
+		if ( ! $wp_filesystem->put_contents( $style_file, $contents, FS_CHMOD_FILE ) ) {
+			return false;
+		}
+
+		wp_clean_themes_cache( true );
+		return true;
+	}
+
+	/**
+	 * Disable comments and remove only the standard WordPress starter content.
+	 *
+	 * @return void
+	 */
+	public function handle_initial_cleanup() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'lens-site-builder' ) );
+		}
+
+		check_admin_referer( 'lens_site_builder_initial_cleanup', 'lens_site_builder_cleanup_nonce' );
+
+		$results = array();
+
+		update_option( 'default_comment_status', 'closed' );
+		update_option( 'default_ping_status', 'closed' );
+		update_option( 'default_pingback_flag', 0 );
+		$results[] = __( 'Comments, pingbacks and trackbacks disabled for new content.', 'lens-site-builder' );
+
+		$defaults = array(
+			'post' => array(
+				'slug'  => 'hello-world',
+				'title' => 'Hello world!',
+				'label' => __( 'Hello World post', 'lens-site-builder' ),
+			),
+			'page' => array(
+				'slug'  => 'sample-page',
+				'title' => 'Sample Page',
+				'label' => __( 'Sample Page', 'lens-site-builder' ),
+			),
+		);
+
+		foreach ( $defaults as $post_type => $default ) {
+			$item = get_page_by_path( $default['slug'], OBJECT, $post_type );
+
+			if ( ! $item || $default['title'] !== $item->post_title ) {
+				$results[] = sprintf(
+					/* translators: %s: default WordPress content item. */
+					__( '%s not found; nothing was deleted.', 'lens-site-builder' ),
+					$default['label']
+				);
+				continue;
+			}
+
+			$deleted = wp_delete_post( $item->ID, true );
+
+			if ( $deleted ) {
+				$results[] = sprintf(
+					/* translators: %s: default WordPress content item. */
+					__( '%s deleted.', 'lens-site-builder' ),
+					$default['label']
+				);
+			} else {
+				$results[] = sprintf(
+					/* translators: %s: default WordPress content item. */
+					__( 'Could not delete %s.', 'lens-site-builder' ),
+					$default['label']
+				);
+			}
+		}
+
+		set_transient( 'lens_site_builder_build_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+
+	/**
+	 * Create or reuse the Home page and assign it as the static homepage.
+	 *
+	 * @return void
+	 */
+	public function handle_create_homepage() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'lens-site-builder' ) );
+		}
+
+		check_admin_referer( 'lens_site_builder_create_homepage', 'lens_site_builder_homepage_nonce' );
+
+		$results = array();
+		$home_page = get_page_by_path( 'home', OBJECT, 'page' );
+
+		if ( $home_page ) {
+			$page_id = (int) $home_page->ID;
+			$results[] = sprintf(
+				/* translators: %d: existing page ID. */
+				__( 'An existing page using the Home URL was found (page ID %d); it has been reused and its content was left unchanged.', 'lens-site-builder' ),
+				$page_id
+			);
+
+			if ( 'publish' !== $home_page->post_status ) {
+				$updated = wp_update_post(
+					array(
+						'ID'          => $page_id,
+						'post_status' => 'publish',
+					),
+					true
+				);
+
+				if ( is_wp_error( $updated ) ) {
+					$results[] = sprintf(
+						/* translators: %s: error message. */
+						__( 'Could not publish the existing Home page: %s', 'lens-site-builder' ),
+						$updated->get_error_message()
+					);
+					set_transient( 'lens_site_builder_homepage_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+					wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+					exit;
+				}
+				$results[] = __( 'The existing Home page was published.', 'lens-site-builder' );
+			}
+		} else {
+			$page_id = wp_insert_post(
+				array(
+					'post_type'    => 'page',
+					'post_title'   => 'Home',
+					'post_name'    => 'home',
+					'post_content' => '',
+					'post_status'  => 'publish',
+				),
+				true
+			);
+
+			if ( is_wp_error( $page_id ) ) {
+				$results[] = sprintf(
+					/* translators: %s: error message. */
+					__( 'Could not create the Home page: %s', 'lens-site-builder' ),
+					$page_id->get_error_message()
+				);
+				set_transient( 'lens_site_builder_homepage_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+				wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+				exit;
+			}
+			$results[] = __( 'A new, published Home page was created.', 'lens-site-builder' );
+		}
+
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+		$results[] = __( 'The Home page is now set as the static homepage. The posts page setting was not changed.', 'lens-site-builder' );
+
+		set_transient( 'lens_site_builder_homepage_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+	/**
+	 * Handle the CSV upload and import.
+	 *
+	 * @return void
+	 */
+	public function handle_import() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'lens-site-builder' ) );
+		}
+
+		check_admin_referer( 'lens_site_builder_import', 'lens_site_builder_nonce' );
+
+		if ( empty( $_FILES['lens_site_builder_csv']['tmp_name'] ) ) {
+			$summary = array(
+				'created' => array(),
+				'skipped' => array(),
+				'failed'  => array( __( 'Please choose a CSV file to upload.', 'lens-site-builder' ) ),
+			);
+		} else {
+			$file = $_FILES['lens_site_builder_csv'];
+			$extension = isset( $file['name'] ) ? strtolower( pathinfo( sanitize_file_name( $file['name'] ), PATHINFO_EXTENSION ) ) : '';
+
+			if ( 'csv' !== $extension || ! empty( $file['error'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
+				$summary = array(
+					'created' => array(),
+					'skipped' => array(),
+					'failed'  => array( __( 'The upload must be a valid CSV file.', 'lens-site-builder' ) ),
+				);
+			} else {
+				$summary = $this->importer->import( $file['tmp_name'] );
+			}
+		}
+
+		set_transient( 'lens_site_builder_import_' . get_current_user_id(), $summary, MINUTE_IN_SECONDS );
+		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+		exit;
+	}
+}
+ );
 			$updated = preg_replace( $pattern, $replace, $contents, 1, $count );
 
 			if ( 1 !== $count ) {
