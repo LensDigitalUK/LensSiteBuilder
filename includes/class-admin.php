@@ -35,6 +35,7 @@ class Lens_Site_Builder_Admin {
 	public function init() {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
 		add_action( 'admin_post_lens_site_builder_import', array( $this, 'handle_import' ) );
+		add_action( 'admin_post_lens_site_builder_initial_cleanup', array( $this, 'handle_initial_cleanup' ) );
 	}
 
 	/**
@@ -64,6 +65,11 @@ class Lens_Site_Builder_Admin {
 			return;
 		}
 
+		$build_summary = get_transient( 'lens_site_builder_build_' . get_current_user_id() );
+		if ( $build_summary ) {
+			delete_transient( 'lens_site_builder_build_' . get_current_user_id() );
+		}
+
 		$summary = get_transient( 'lens_site_builder_import_' . get_current_user_id() );
 		if ( $summary ) {
 			delete_transient( 'lens_site_builder_import_' . get_current_user_id() );
@@ -74,7 +80,25 @@ class Lens_Site_Builder_Admin {
 			<p><?php esc_html_e( 'Tools to set up and populate WordPress websites.', 'lens-site-builder' ); ?></p>
 
 			<h2><?php esc_html_e( 'Build', 'lens-site-builder' ); ?></h2>
-			<p><?php esc_html_e( 'Build tools will be added here in a future version.', 'lens-site-builder' ); ?></p>
+			<p><?php esc_html_e( 'Work through the setup steps below on a fresh WordPress installation. The first step disables comments and removes the standard default content only.', 'lens-site-builder' ); ?></p>
+
+			<h3><?php esc_html_e( 'Initial cleanup', 'lens-site-builder' ); ?></h3>
+			<ul>
+				<li><?php esc_html_e( 'Turn off commenting and pingbacks.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Delete the default Hello World post, if it exists.', 'lens-site-builder' ); ?></li>
+				<li><?php esc_html_e( 'Delete the default Sample Page, if it exists.', 'lens-site-builder' ); ?></li>
+			</ul>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="lens_site_builder_initial_cleanup" />
+				<?php wp_nonce_field( 'lens_site_builder_initial_cleanup', 'lens_site_builder_cleanup_nonce' ); ?>
+				<?php submit_button( __( 'Run initial cleanup', 'lens-site-builder' ), 'primary', 'submit', false ); ?>
+			</form>
+
+			<?php if ( is_array( $build_summary ) ) : ?>
+				<div class="notice notice-info inline"><p><strong><?php esc_html_e( 'Initial cleanup results', 'lens-site-builder' ); ?></strong></p>
+					<ul><?php foreach ( $build_summary as $message ) : ?><li><?php echo esc_html( $message ); ?></li><?php endforeach; ?></ul>
+				</div>
+			<?php endif; ?>
 
 			<hr />
 
@@ -113,6 +137,73 @@ class Lens_Site_Builder_Admin {
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+
+	/**
+	 * Disable comments and remove only the standard WordPress starter content.
+	 *
+	 * @return void
+	 */
+	public function handle_initial_cleanup() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'lens-site-builder' ) );
+		}
+
+		check_admin_referer( 'lens_site_builder_initial_cleanup', 'lens_site_builder_cleanup_nonce' );
+
+		$results = array();
+
+		update_option( 'default_comment_status', 'closed' );
+		update_option( 'default_ping_status', 'closed' );
+		update_option( 'default_pingback_flag', 0 );
+		$results[] = __( 'Comments, pingbacks and trackbacks disabled for new content.', 'lens-site-builder' );
+
+		$defaults = array(
+			'post' => array(
+				'slug'  => 'hello-world',
+				'title' => 'Hello world!',
+				'label' => __( 'Hello World post', 'lens-site-builder' ),
+			),
+			'page' => array(
+				'slug'  => 'sample-page',
+				'title' => 'Sample Page',
+				'label' => __( 'Sample Page', 'lens-site-builder' ),
+			),
+		);
+
+		foreach ( $defaults as $post_type => $default ) {
+			$item = get_page_by_path( $default['slug'], OBJECT, $post_type );
+
+			if ( ! $item || $default['title'] !== $item->post_title ) {
+				$results[] = sprintf(
+					/* translators: %s: default WordPress content item. */
+					__( '%s not found; nothing was deleted.', 'lens-site-builder' ),
+					$default['label']
+				);
+				continue;
+			}
+
+			$deleted = wp_delete_post( $item->ID, true );
+
+			if ( $deleted ) {
+				$results[] = sprintf(
+					/* translators: %s: default WordPress content item. */
+					__( '%s deleted.', 'lens-site-builder' ),
+					$default['label']
+				);
+			} else {
+				$results[] = sprintf(
+					/* translators: %s: default WordPress content item. */
+					__( 'Could not delete %s.', 'lens-site-builder' ),
+					$default['label']
+				);
+			}
+		}
+
+		set_transient( 'lens_site_builder_build_' . get_current_user_id(), $results, MINUTE_IN_SECONDS );
+		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
+		exit;
 	}
 
 	/**
