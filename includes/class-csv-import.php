@@ -202,6 +202,7 @@ class Lens_Site_Builder_CSV_Import {
 				return $page_id;
 			}
 
+			$this->set_elementor_page_settings( $page_id );
 			$parent_id = (int) $page_id;
 			$created[] = '/' . $path . '/';
 		}
@@ -210,6 +211,23 @@ class Lens_Site_Builder_CSV_Import {
 			'status'  => 'created',
 			'created' => $created,
 		);
+	}
+
+	/**
+	 * Configure a newly created page for Elementor and its Full Width layout.
+	 *
+	 * @param int $page_id WordPress page ID.
+	 * @return void
+	 */
+	private function set_elementor_page_settings( $page_id ) {
+		update_post_meta( $page_id, '_elementor_edit_mode', 'builder' );
+		update_post_meta( $page_id, '_elementor_template_type', 'wp-page' );
+		update_post_meta( $page_id, '_elementor_data', wp_slash( '[]' ) );
+		update_post_meta( $page_id, '_wp_page_template', 'elementor_header_footer' );
+
+		if ( defined( 'ELEMENTOR_VERSION' ) ) {
+			update_post_meta( $page_id, '_elementor_version', ELEMENTOR_VERSION );
+		}
 	}
 
 	/**
