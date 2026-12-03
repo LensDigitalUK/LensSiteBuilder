@@ -233,7 +233,8 @@ class Lens_Site_Builder_Admin {
 				$results[] = sprintf( __( 'Could not create the Home page: %s', 'lens-site-builder' ), $page_id->get_error_message() );
 				$page_id = 0;
 			} else {
-				$results[] = __( 'New, published Home page created.', 'lens-site-builder' );
+				$this->set_elementor_page_settings( $page_id );
+				$results[] = __( 'New, published Home page created and set up for Elementor Full Width.', 'lens-site-builder' );
 			}
 		}
 		if ( $page_id ) {
@@ -327,6 +328,23 @@ class Lens_Site_Builder_Admin {
 		set_transient( 'lens_site_builder_build_' . get_current_user_id(), $results, 5 * MINUTE_IN_SECONDS );
 		wp_safe_redirect( add_query_arg( 'page', 'lens-site-builder', admin_url( 'admin.php' ) ) );
 		exit;
+	}
+
+	/**
+	 * Configure a newly created page for Elementor and its Full Width layout.
+	 *
+	 * @param int $page_id WordPress page ID.
+	 * @return void
+	 */
+	private function set_elementor_page_settings( $page_id ) {
+		update_post_meta( $page_id, '_elementor_edit_mode', 'builder' );
+		update_post_meta( $page_id, '_elementor_template_type', 'wp-page' );
+		update_post_meta( $page_id, '_elementor_data', wp_slash( '[]' ) );
+		update_post_meta( $page_id, '_wp_page_template', 'elementor_header_footer' );
+
+		if ( defined( 'ELEMENTOR_VERSION' ) ) {
+			update_post_meta( $page_id, '_elementor_version', ELEMENTOR_VERSION );
+		}
 	}
 
 	/**
